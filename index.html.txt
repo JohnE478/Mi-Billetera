@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="theme-color" content="#1e293b">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="description" content="Gestor de finanzas personales offline">
+    
+    <title>Mi Billetera Digital</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap');
+        
+        :root {
+            --safe-area-inset-top: env(safe-area-inset-top);
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f1f5f9;
+            -webkit-tap-highlight-color: transparent;
+            touch-action: manipulation;
+        }
+
+        .glass-card {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(226, 232, 240, 0.8);
+        }
+
+        .custom-scroll::-webkit-scrollbar {
+            width: 4px;
+        }
+        .custom-scroll::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 10px;
+        }
+
+        /* Modal Animation */
+        .modal-active {
+            display: flex;
+            animation: fadeIn 0.2s ease-out;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: scale(0.95); }
+            to { opacity: 1; transform: scale(1); }
+        }
+
+        .edit-mode {
+            border: 2px solid #3b82f6 !important;
+            background-color: #eff6ff !important;
+        }
+
+        .safe-top {
+            padding-top: calc(1rem + var(--safe-area-inset-top));
+        }
+    </style>
+</head>
+<body class="safe-top p-4 md:p-8 pb-24">
+    <div class="max-w-6xl mx-auto">
+        <!-- Header -->
+        <header class="mb-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div>
+                <h1 class="text-3xl font-extrabold text-slate-800 tracking-tight">💰 Mi Billetera</h1>
+                <p class="text-[10px] text-slate-500 uppercase font-bold tracking-widest">Control de Gastos Personal</p>
+            </div>
+            <div id="reloj" class="text-right text-slate-400 font-mono text-xs hidden md:block"></div>
+        </header>
+
+        <!-- Resumen Rápido -->
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
+            <div class="glass-card p-4 rounded-3xl shadow-sm border-l-4 border-emerald-500">
+                <p class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Ingresos</p>
+                <h3 id="totalIngresos" class="text-lg font-bold text-emerald-600 mt-1">$0</h3>
+            </div>
+            <div class="glass-card p-4 rounded-3xl shadow-sm border-l-4 border-rose-500">
+                <p class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Egresos</p>
+                <h3 id="totalEgresos" class="text-lg font-bold text-rose-600 mt-1">$0</h3>
+            </div>
+            <div class="glass-card p-4 rounded-3xl shadow-sm border-l-4 border-blue-600">
+                <p class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Saldo Disponible</p>
+                <h3 id="saldoNeto" class="text-lg font-bold text-blue-600 mt-1">$0</h3>
+            </div>
+            <div class="glass-card p-4 rounded-3xl shadow-sm border-l-4 border-amber-500">
+                <p class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Promedio Diario</p>
+                <h3 id="promedioGasto" class="text-lg font-bold text-amber-600 mt-1">$0</h3>
+            </div>
+        </div>
+
+        <!-- Dashboard de Cuentas -->
+        <div class="grid grid-cols-3 gap-2 mb-8" id="cuentasDashboard"></div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            
+            <!-- Formulario de Registro -->
+            <div class="lg:col-span-1 space-y-6">
+                <section id="formContainer" class="glass-card p-5 rounded-3xl shadow-md transition-all">
+                    <h2 id="formTitle" class="text-md font-bold mb-4 flex items-center gap-2 text-slate-700">
+                        <span>📝</span> Registrar Movimiento
+                    </h2>
+                    <form id="transaccionForm" class="space-y-4">
+                        <input type="hidden" id="editId" value="">
+                        
+                        <div class="grid grid-cols-2 gap-2 bg-slate-100 p-1 rounded-2xl">
+                            <button type="button" onclick="setTipo('ingreso')" id="btnIngreso" class="py-2.5 rounded-xl text-xs font-bold transition-all bg-emerald-500 text-white shadow-md flex-1">Ingreso</button>
+                            <button type="button" onclick="setTipo('egreso')" id="btnEgreso" class="py-2.5 rounded-xl text-xs font-bold transition-all text-slate-500 hover:bg-slate-200 flex-1">Egreso</button>
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-[10px] font-bold text-slate-400 uppercase mb-1 ml-1">Monto ($)</label>
+                                <input type="number" id="monto" step="0.01" required placeholder="Ej: 50000" class="w-full p-3 rounded-2xl border border-slate-200 focus:ring-2 focus:ring-blue-500 outline-none text-md font-bold">
+                            </div>
+                            <div>
+                                <label class="block text-[10px] font-bold text-slate-400 uppercase mb-1 ml-1">Fecha</label>
+                                <input type="date" id="fecha" required class="w-full p-3 rounded-2xl border border-slate-200 focus:ring-2 focus:ring-blue-500 outline-none text-xs">
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-[10px] font-bold text-slate-400 uppercase mb-1 ml-1">Cuenta</label>
+                                <select id="cuentaSelect" class="w-full p-3 rounded-2xl border border-slate-200 focus:ring-2 focus:ring-blue-500 outline-none text-xs bg-white"></select>
+                            </div>
+                            <div>
+                                <label class="block text-[10px] font-bold text-slate-400 uppercase mb-1 ml-1">Categoría</label>
+                                <select id="categoriaSelect" class="w-full p-3 rounded-2xl border border-slate-200 focus:ring-2 focus:ring-blue-500 outline-none text-xs bg-white"></select>
+                            </div>
+                        </div>
+
+                        <button type="submit" id="btnSubmit" class="w-full bg-slate-900 text-white py-4 rounded-2xl font-bold hover:bg-slate-800 active:scale-95 transition-all shadow-xl mt-2 text-sm">
+                            Guardar Movimiento
+                        </button>
+                        <button type="button" id="btnCancelEdit" onclick="resetForm()" class="w-full hidden text-slate-400 py-2 text-[10px] font-bold hover:text-slate-600 tracking-widest">
+                            CANCELAR EDICIÓN
+                        </button>
+                    </form>
+                </section>
+
+                <!-- Personalización -->
+                <section class="glass-card p-5 rounded-3xl shadow-md">
+                    <h2 class="text-[10px] font-bold text-slate-400 uppercase mb-4 tracking-widest flex items-center gap-2">
+                        <span>⚙️</span> Personalizar Listas
+                    </h2>
+                    <div class="space-y-4">
+                        <div class="flex gap-2">
+                            <input type="text" id="nuevaCategoria" placeholder="Nueva Categoría..." class="flex-1 p-2.5 rounded-xl border border-slate-200 text-xs outline-none">
+                            <button onclick="agregarItem('categorias', 'nuevaCategoria')" class="bg-blue-600 text-white px-4 rounded-xl font-bold">＋</button>
+                        </div>
+                        <div class="flex gap-2">
+                            <input type="text" id="nuevaCuenta" placeholder="Nueva Cuenta..." class="flex-1 p-2.5 rounded-xl border border-slate-200 text-xs outline-none">
+                            <button onclick="agregarItem('cuentas', 'nuevaCuenta')" class="bg-slate-700 text-white px-4 rounded-xl font-bold">＋</button>
+                        </div>
+                    </div>
+                </section>
+            </div>
+
+            <!-- Historial -->
+            <div class="lg:col-span-2">
+                <div class="glass-card rounded-3xl shadow-md overflow-hidden flex flex-col h-full max-h-[600px] md:max-h-[850px]">
+                    <div class="p-5 border-b border-slate-100 flex justify-between items-center bg-white/50">
+                        <h2 class="text-md font-bold text-slate-700 flex items-center gap-2">
+                            <span>🕒</span> Últimos Movimientos
+                        </h2>
+                        <button onclick="confirmarResetGeneral()" class="text-[9px] bg-rose-50 hover:bg-rose-100 px-3 py-2 rounded-xl text-rose-600 font-extrabold tracking-tight">BORRAR TODO</button>
+                    </div>
+                    
+                    <div class="overflow-y-auto custom-scroll flex-1">
+                        <table class="w-full text-left">
+                            <thead class="sticky top-0 bg-slate-50/95 backdrop-blur text-slate-400 text-[10px] uppercase">
+                                <tr>
+                                    <th class="px-5 py-4 font-bold">Concepto</th>
+                                    <th class="px-5 py-4 font-bold text-right">Monto</th>
+                                    <th class="px-5 py-4 font-bold text-center">Acciones</th>
+                                </tr>
+                            </thead>
+                            <tbody id="historialBody" class="divide-y divide-slate-50"></tbody>
+                        </table>
+                        <div id="emptyState" class="p-20 text-center hidden">
+                            <div class="text-4xl mb-3 opacity-20">📭</div>
+                            <p class="text-slate-400 italic text-sm">Sin registros aún.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Confirmación -->
+    <div id="modalConfirm" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm hidden items-center justify-center p-6 z-50">
+        <div class="bg-white p-8 rounded-[2.5rem] max-w-sm w-full shadow-2xl">
+            <div class="w-16 h-16 bg-rose-50 text-rose-500 rounded-full flex items-center justify-center mx-auto mb-4 text-2xl">⚠️</div>
+            <h3 id="modalTitle" class="text-lg font-bold mb-2 text-slate-800 text-center">¿Estás seguro?</h3>
+            <p id="modalDesc" class="text-slate-500 mb-8 text-sm text-center">Esta acción no se puede deshacer.</p>
+            <div class="flex gap-3">
+                <button onclick="cerrarModal()" class="flex-1 py-4 rounded-2xl bg-slate-100 text-slate-600 font-bold text-xs">Cancelar</button>
+                <button id="modalBtnAction" class="flex-1 py-4 rounded-2xl bg-rose-600 text-white font-bold text-xs shadow-lg">Confirmar</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const CLAVE_STORAGE = 'billetera_pro_v1';
+        
+        const DEFAULTS = {
+            categorias: ['Sueldo', 'Comida', 'Transporte', 'Servicios', 'Ocio', 'Salud', 'Ahorro'],
+            cuentas: ['Efectivo', 'Nequi', 'Daviplata', 'Banco Principal']
+        };
+
+        let db = JSON.parse(localStorage.getItem(CLAVE_STORAGE)) || {
+            transacciones: [],
+            categorias: DEFAULTS.categorias,
+            cuentas: DEFAULTS.cuentas
+        };
+
+        let currentTipo = 'ingreso';
+
+        window.onload = () => {
+            document.getElementById('fecha').valueAsDate = new Date();
+            actualizarUI();
+            setInterval(() => {
+                const clock = document.getElementById('reloj');
+                if(clock) clock.innerText = new Date().toLocaleString();
+            }, 1000);
+        };
+
+        function setTipo(tipo) {
+            currentTipo = tipo;
+            const btnI = document.getElementById('btnIngreso');
+            const btnE = document.getElementById('btnEgreso');
+
+            if (tipo === 'ingreso') {
+                btnI.className = "py-2.5 rounded-xl text-xs font-bold transition-all bg-emerald-500 text-white shadow-md flex-1";
+                btnE.className = "py-2.5 rounded-xl text-xs font-bold transition-all text-slate-500 hover:bg-slate-200 flex-1";
+            } else {
+                btnE.className = "py-2.5 rounded-xl text-xs font-bold transition-all bg-rose-500 text-white shadow-md flex-1";
+                btnI.className = "py-2.5 rounded-xl text-xs font-bold transition-all text-slate-500 hover:bg-slate-200 flex-1";
+            }
+        }
+
+        function agregarItem(lista, inputId) {
+            const input = document.getElementById(inputId);
+            const val = input.value.trim();
+            if (val && !db[lista].includes(val)) {
+                db[lista].push(val);
+                input.value = '';
+                guardarYActualizar();
+            }
+        }
+
+        document.getElementById('transaccionForm').onsubmit = (e) => {
+            e.preventDefault();
+            const monto = parseFloat(document.getElementById('monto').value);
+            const cuenta = document.getElementById('cuentaSelect').value;
+            const categoria = document.getElementById('categoriaSelect').value;
+            const fecha = document.getElementById('fecha').value;
+            const editId = document.getElementById('editId').value;
+
+            if (!monto || monto <= 0) return;
+
+            const nuevaTrans = {
+                id: editId ? parseInt(editId) : Date.now(),
+                tipo: currentTipo,
+                monto,
+                cuenta,
+                categoria,
+                fecha
+            };
+
+            if (editId) {
+                const index = db.transacciones.findIndex(t => t.id === parseInt(editId));
+                db.transacciones[index] = nuevaTrans;
+            } else {
+                db.transacciones.unshift(nuevaTrans);
+            }
+
+            resetForm();
+            guardarYActualizar();
+        };
+
+        function prepararEdicion(id) {
+            const t = db.transacciones.find(item => item.id === id);
+            if (!t) return;
+
+            document.getElementById('editId').value = t.id;
+            document.getElementById('monto').value = t.monto;
+            document.getElementById('fecha').value = t.fecha;
+            document.getElementById('cuentaSelect').value = t.cuenta;
+            document.getElementById('categoriaSelect').value = t.categoria;
+            setTipo(t.tipo);
+
+            document.getElementById('formContainer').classList.add('edit-mode');
+            document.getElementById('formTitle').innerHTML = "<span>✏️</span> Editando Movimiento";
+            document.getElementById('btnSubmit').innerText = "Guardar Cambios";
+            document.getElementById('btnCancelEdit').classList.remove('hidden');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        function resetForm() {
+            document.getElementById('transaccionForm').reset();
+            document.getElementById('editId').value = "";
+            document.getElementById('fecha').valueAsDate = new Date();
+            document.getElementById('formContainer').classList.remove('edit-mode');
+            document.getElementById('formTitle').innerHTML = "<span>📝</span> Registrar Movimiento";
+            document.getElementById('btnSubmit').innerText = "Guardar Movimiento";
+            document.getElementById('btnCancelEdit').classList.add('hidden');
+            setTipo('ingreso');
+        }
+
+        function confirmarBorradoIndividual(id) {
+            abrirModal(
+                "¿Borrar registro?", 
+                "Se eliminará permanentemente de tu historial.",
+                () => {
+                    db.transacciones = db.transacciones.filter(t => t.id !== id);
+                    guardarYActualizar();
+                    cerrarModal();
+                }
+            );
+        }
+
+        function confirmarResetGeneral() {
+            abrirModal(
+                "¿Reiniciar App?", 
+                "Se borrarán todos los movimientos y configuraciones.",
+                () => {
+                    db.transacciones = [];
+                    guardarYActualizar();
+                    cerrarModal();
+                }
+            );
+        }
+
+        function abrirModal(titulo, desc, accion) {
+            const modal = document.getElementById('modalConfirm');
+            document.getElementById('modalTitle').innerText = titulo;
+            document.getElementById('modalDesc').innerText = desc;
+            document.getElementById('modalBtnAction').onclick = accion;
+            modal.classList.remove('hidden');
+            modal.classList.add('modal-active');
+        }
+
+        function cerrarModal() {
+            document.getElementById('modalConfirm').classList.add('hidden');
+            document.getElementById('modalConfirm').classList.remove('modal-active');
+        }
+
+        function guardarYActualizar() {
+            localStorage.setItem(CLAVE_STORAGE, JSON.stringify(db));
+            actualizarUI();
+        }
+
+        function formatoDinero(num) {
+            return new Intl.NumberFormat('es-CO', { 
+                style: 'currency', currency: 'COP', maximumFractionDigits: 0 
+            }).format(num);
+        }
+
+        function actualizarUI() {
+            let totales = { ing: 0, egr: 0 };
+            let saldosPorCuenta = {};
+            let diasConGasto = new Set();
+            db.cuentas.forEach(c => saldosPorCuenta[c] = 0);
+
+            db.transacciones.forEach(t => {
+                if (t.tipo === 'ingreso') {
+                    totales.ing += t.monto;
+                    if (saldosPorCuenta.hasOwnProperty(t.cuenta)) saldosPorCuenta[t.cuenta] += t.monto;
+                } else {
+                    totales.egr += t.monto;
+                    if (saldosPorCuenta.hasOwnProperty(t.cuenta)) saldosPorCuenta[t.cuenta] -= t.monto;
+                    diasConGasto.add(t.fecha);
+                }
+            });
+
+            document.getElementById('totalIngresos').innerText = formatoDinero(totales.ing);
+            document.getElementById('totalEgresos').innerText = formatoDinero(totales.egr);
+            document.getElementById('saldoNeto').innerText = formatoDinero(totales.ing - totales.egr);
+            document.getElementById('promedioGasto').innerText = formatoDinero(totales.egr / (diasConGasto.size || 1));
+
+            document.getElementById('cuentasDashboard').innerHTML = db.cuentas.map(c => `
+                <div class="bg-white p-3 rounded-2xl border border-slate-100 shadow-sm flex flex-col items-center">
+                    <p class="text-[8px] font-extrabold text-slate-400 uppercase truncate w-full mb-1 text-center">${c}</p>
+                    <p class="text-[11px] font-bold ${saldosPorCuenta[c] >= 0 ? 'text-slate-800' : 'text-rose-600'}">
+                        ${formatoDinero(saldosPorCuenta[c])}
+                    </p>
+                </div>
+            `).join('');
+
+            document.getElementById('categoriaSelect').innerHTML = db.categorias.sort().map(c => `<option value="${c}">${c}</option>`).join('');
+            document.getElementById('cuentaSelect').innerHTML = db.cuentas.sort().map(c => `<option value="${c}">${c}</option>`).join('');
+
+            const body = document.getElementById('historialBody');
+            const empty = document.getElementById('emptyState');
+            
+            if (db.transacciones.length === 0) {
+                body.innerHTML = '';
+                empty.classList.remove('hidden');
+            } else {
+                empty.classList.add('hidden');
+                body.innerHTML = db.transacciones.map(t => `
+                    <tr class="hover:bg-slate-50 transition-colors">
+                        <td class="px-5 py-4">
+                            <p class="text-[9px] text-slate-400 font-bold mb-1">${t.fecha.split('-').reverse().join('/')}</p>
+                            <p class="text-sm font-bold text-slate-800">${t.categoria}</p>
+                            <p class="text-[9px] text-slate-400 uppercase font-bold">${t.cuenta}</p>
+                        </td>
+                        <td class="px-5 py-4 text-right">
+                            <span class="text-sm font-extrabold ${t.tipo === 'ingreso' ? 'text-emerald-600' : 'text-rose-600'}">
+                                ${t.tipo === 'ingreso' ? '+' : '-'}${formatoDinero(t.monto)}
+                            </span>
+                        </td>
+                        <td class="px-5 py-4">
+                            <div class="flex gap-4 justify-center">
+                                <button onclick="prepararEdicion(${t.id})" class="text-blue-500">✏️</button>
+                                <button onclick="confirmarBorradoIndividual(${t.id})" class="text-rose-400">🗑️</button>
+                            </div>
+                        </td>
+                    </tr>
+                `).join('');
+            }
+        }
+    </script>
+</body>
+</html>
